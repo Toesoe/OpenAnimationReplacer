@@ -39,7 +39,11 @@ namespace Hooks
 
 	void HavokHooks::hkbClipGenerator_dtor(RE::hkbClipGenerator* a_this)
 	{
-		OpenAnimationReplacer::GetSingleton().OnClipGeneratorDestroyed(a_this);
+		// Do not touch OAR state while the game is still loading data or sitting in the main menu.
+		// Dummy characters created during data load can be torn down before OAR is fully initialized.
+		if (const auto main = RE::Main::GetSingleton(); main && main->gameActive) {
+			OpenAnimationReplacer::GetSingleton().OnClipGeneratorDestroyed(a_this);
+		}
 
 		_hkbClipGenerator_dtor(a_this);
 	}
@@ -138,7 +142,9 @@ namespace Hooks
 
 	void HavokHooks::BSSynchronizedClipGenerator_dtor(RE::BSSynchronizedClipGenerator* a_this)
 	{
-		OpenAnimationReplacer::GetSingleton().OnSynchronizedClipGeneratorDestroyed(a_this);
+		if (const auto main = RE::Main::GetSingleton(); main && main->gameActive) {
+			OpenAnimationReplacer::GetSingleton().OnSynchronizedClipGeneratorDestroyed(a_this);
+		}
 
 		_BSSynchronizedClipGenerator_dtor(a_this);
 	}
