@@ -47,6 +47,8 @@ public:
 	[[nodiscard]] std::vector<ActiveClip*> GetActiveClipsForRefr(RE::TESObjectREFR* a_refr) const;
 	ActiveClip* AddOrGetActiveClip(RE::hkbClipGenerator* a_clipGenerator, const RE::hkbContext& a_context, bool& a_bOutAdded);
 	void RemoveActiveClip(RE::hkbClipGenerator* a_clipGenerator);
+	void OnClipGeneratorDestroyed(RE::hkbClipGenerator* a_clipGenerator);
+	void OnSynchronizedClipGeneratorDestroyed(RE::BSSynchronizedClipGenerator* a_synchronizedClipGenerator);
 	void ForEachActiveClip(const std::function<void(ActiveClip*)>& a_func) const;
 
 	void OnActiveClipLoopOrEcho(ActiveClip* a_activeClip, bool a_bIsEcho);

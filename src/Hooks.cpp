@@ -37,6 +37,13 @@ namespace Hooks
 		_Nullsub();
 	}
 
+	void HavokHooks::hkbClipGenerator_dtor(RE::hkbClipGenerator* a_this)
+	{
+		OpenAnimationReplacer::GetSingleton().OnClipGeneratorDestroyed(a_this);
+
+		_hkbClipGenerator_dtor(a_this);
+	}
+
 	void HavokHooks::hkbClipGenerator_Activate(RE::hkbClipGenerator* a_this, const RE::hkbContext& a_context)
 	{
 		bool bAdded;
@@ -127,6 +134,13 @@ namespace Hooks
 				animationLog.LogAnimation(event, activeClip, activeClip->GetCharacter());
 			}
 		}
+	}
+
+	void HavokHooks::BSSynchronizedClipGenerator_dtor(RE::BSSynchronizedClipGenerator* a_this)
+	{
+		OpenAnimationReplacer::GetSingleton().OnSynchronizedClipGeneratorDestroyed(a_this);
+
+		_BSSynchronizedClipGenerator_dtor(a_this);
 	}
 
 	void HavokHooks::BSSynchronizedClipGenerator_Activate(RE::BSSynchronizedClipGenerator* a_this, const RE::hkbContext& a_context)

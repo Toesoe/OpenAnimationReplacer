@@ -146,6 +146,11 @@ public:
 
 	void SetPlaybackSpeedMultiplier(float a_multiplier) { _playbackSpeedMultiplier = a_multiplier; }
 
+	// Called from the hkbClipGenerator destructor hook, before the game frees the clip generator.
+	// Restores everything while the clip generator is still valid, then marks it so the destructor
+	// (which may run later if another thread holds a reference) does not touch it again.
+	void OnClipGeneratorDestroyed();
+
 protected:
 	bool OnLoopOrEcho(RE::hkbClipGenerator* a_clipGenerator, bool a_bIsEcho, float a_echoDuration = 0.f);
 	void RemoveNonAnnotationTriggersFromClipTriggerArray(RE::hkRefPtr<RE::hkbClipTriggerArray>& a_clipTriggerArray);
@@ -183,6 +188,7 @@ protected:
 	std::deque<std::unique_ptr<BlendingClip>> _blendingClipGenerators{};
 
 	bool _bRegisteredSink = false;
+	bool _bClipGeneratorValid = true;
 
 	float _originalPlaybackSpeed = 1.0f;
 	std::optional<float> _playbackSpeedMultiplier = std::nullopt;

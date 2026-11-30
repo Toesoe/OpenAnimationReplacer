@@ -148,6 +148,14 @@ void ActiveSynchronizedAnimation::OnSynchronizedClipDeactivate(RE::BSSynchronize
 	}
 }
 
+void ActiveSynchronizedAnimation::OnSynchronizedClipGeneratorDestroyed(RE::BSSynchronizedClipGenerator* a_synchronizedClipGenerator)
+{
+	// The synchronized clip generator is being destroyed; do not touch it. Just drop our cached
+	// data so later lookups/destruction cannot use it.
+	WriteLocker locker(_clipDataLock);
+	_clipData.erase(a_synchronizedClipGenerator);
+}
+
 bool ActiveSynchronizedAnimation::ShouldSynchronizedClipReplacementBeActive() const
 {
 	if (_trackedClipGenerator) {

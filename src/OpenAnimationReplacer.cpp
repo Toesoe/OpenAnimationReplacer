@@ -281,6 +281,34 @@ void OpenAnimationReplacer::RemoveActiveClip(RE::hkbClipGenerator* a_clipGenerat
 	}
 }
 
+void OpenAnimationReplacer::OnClipGeneratorDestroyed(RE::hkbClipGenerator* a_clipGenerator)
+{
+	std::shared_ptr<ActiveClip> activeClip = nullptr;
+
+	{
+		WriteLocker locker(_activeClipsLock);
+
+		if (const auto search = _activeClips.find(a_clipGenerator); search != _activeClips.end()) {
+			activeClip = search->second;  // keep it alive until we release the lock
+			_activeClips.erase(search);
+		}
+	}
+
+	if (activeClip) {
+		logger::info("Removing ActiveClip for destroyed clip generator {:X}", reinterpret_cast<std::uintptr_t>(a_clipGenerator));
+		activeClip->OnClipGeneratorDestroyed();
+	}
+}
+
+void OpenAnimationReplacer::OnSynchronizedClipGeneratorDestroyed(RE::BSSynchronizedClipGenerator* a_synchronizedClipGenerator)
+{
+	ReadLocker locker(_activeSynchronizedAnimationsLock);
+
+	for (auto& activeSynchronizedAnimation : _activeSynchronizedAnimations | std::views::values) {
+		activeSynchronizedAnimation->OnSynchronizedClipGeneratorDestroyed(a_synchronizedClipGenerator);
+	}
+}
+
 void OpenAnimationReplacer::ForEachActiveClip(const std::function<void(ActiveClip*)>& a_func) const
 {
 	ReadLocker locker(_activeClipsLock);

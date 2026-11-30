@@ -35,7 +35,29 @@ ActiveClip::ActiveClip(RE::hkbClipGenerator* a_clipGenerator, RE::hkbCharacter* 
 ActiveClip::~ActiveClip()
 {
 	UnregisterStateDataContainer();
+
+	if (_bClipGeneratorValid) {
+		RestoreOriginalAnimation();
+	} else {
+		UnregisterEventSink();
+		_triggersBackup = nullptr;
+		_originalTriggersBackup = nullptr;
+		_currentReplacementAnimation = nullptr;
+		_currentVariant = nullptr;
+	}
+}
+
+void ActiveClip::OnClipGeneratorDestroyed()
+{
+	if (!_bClipGeneratorValid) {
+		return;
+	}
+
+	// The clip generator is still alive here (we are at the start of its destructor), so it is safe
+	// to restore the original animation and release the backups. Any later ActiveClip destructor
+	// must not touch the clip generator again.
 	RestoreOriginalAnimation();
+	_bClipGeneratorValid = false;
 }
 
 RE::BSEventNotifyControl ActiveClip::ProcessEvent(const RE::BSAnimationGraphEvent* a_event, [[maybe_unused]] RE::BSTEventSource<RE::BSAnimationGraphEvent>* a_eventSource)
