@@ -295,7 +295,7 @@ void OpenAnimationReplacer::OnClipGeneratorDestroyed(RE::hkbClipGenerator* a_cli
 	}
 
 	if (activeClip) {
-		logger::info("Removing ActiveClip for destroyed clip generator {:X}", reinterpret_cast<std::uintptr_t>(a_clipGenerator));
+		logger::info("Removing ActiveClip for destroyed clip generator");
 		activeClip->OnClipGeneratorDestroyed();
 	}
 }
@@ -358,7 +358,7 @@ std::shared_ptr<ActiveSynchronizedAnimation> OpenAnimationReplacer::AddOrGetActi
 	// clip generator pointers belonging to a previous synchronized animation. Keep the old entry alive
 	// until any other thread that is still using it has released its reference.
 	if (_activeSynchronizedAnimations.erase(a_synchronizedAnimationInstance) > 0) {
-		logger::info("Discarding stale synchronized animation data for reused instance {:X}", reinterpret_cast<std::uintptr_t>(a_synchronizedAnimationInstance));
+		logger::info("Discarding stale synchronized animation data for reused instance");
 	}
 
 	auto newClipIt = _activeSynchronizedAnimations.emplace(a_synchronizedAnimationInstance, nullptr).first;
