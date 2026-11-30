@@ -131,7 +131,7 @@ namespace Hooks
 
 	void HavokHooks::BSSynchronizedClipGenerator_Activate(RE::BSSynchronizedClipGenerator* a_this, const RE::hkbContext& a_context)
 	{
-		ActiveSynchronizedAnimation* activeSynchronizedAnimation = OpenAnimationReplacer::GetSingleton().GetActiveSynchronizedAnimation(a_this->synchronizedScene);
+		auto activeSynchronizedAnimation = OpenAnimationReplacer::GetSingleton().GetActiveSynchronizedAnimation(a_this->synchronizedScene);
 
 		if (activeSynchronizedAnimation) {
 			activeSynchronizedAnimation->OnSynchronizedClipPreActivate(a_this, a_context);

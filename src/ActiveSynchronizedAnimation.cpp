@@ -10,19 +10,17 @@ ActiveSynchronizedAnimation::ActiveSynchronizedAnimation(RE::BGSSynchronizedAnim
 
 ActiveSynchronizedAnimation::~ActiveSynchronizedAnimation()
 {
-	ReadLocker locker(_clipDataLock);
-
-	for (auto& [synchronizedClipGenerator, replacementInfo] : _clipData) {
-		synchronizedClipGenerator->synchronizedAnimationBindingIndex = replacementInfo->originalSynchronizedIndex;
-		if (synchronizedClipGenerator->clipGenerator) {
-			synchronizedClipGenerator->clipGenerator->animationBindingIndex = replacementInfo->originalInternalClipIndex;
-		}
-	}
+	// Do not touch the cached clip generators here. BGSSynchronizedAnimationInstance is stored by value
+	// in a BSTArray and may be moved/reused without calling its destructor, so an entry in this map can
+	// outlive the clip generators it refers to. Restoring the binding indexes is done in
+	// OnSynchronizedClipDeactivate, while the clip generator is still alive.
+	WriteLocker locker(_clipDataLock);
+	_clipData.clear();
 }
 
 void ActiveSynchronizedAnimation::OnSynchronizedClipPreActivate(RE::BSSynchronizedClipGenerator* a_synchronizedClipGenerator, const RE::hkbContext& a_context)
 {
-	if (_bTransitioning) {
+	if (_bTransitioning || !a_synchronizedClipGenerator || !a_synchronizedClipGenerator->clipGenerator) {
 		return;
 	}
 
@@ -50,6 +48,10 @@ void ActiveSynchronizedAnimation::OnSynchronizedClipPostActivate([[maybe_unused]
 {
 	// check if the active replacement info requires removing non-annotation triggers, if so, remove them from this one
 	// solves the issue with vanilla triggers from first person animation playing while we have a third person animation replacement etc
+	if (!a_synchronizedClipGenerator || !a_synchronizedClipGenerator->clipGenerator) {
+		return;
+	}
+
 	if (const auto actor = Utils::GetActorFromHkbCharacter(a_context.character)) {
 		const auto actorHandle = actor->GetHandle();
 		if (_bIsReplacementActive && IsFromInactiveGraph(a_synchronizedClipGenerator)) {
@@ -78,9 +80,11 @@ void ActiveSynchronizedAnimation::OnSynchronizedClipPreUpdate([[maybe_unused]] R
 		}
 	}
 
-	if (const auto activeClip = OpenAnimationReplacer::GetSingleton().GetActiveClip(a_synchronizedClipGenerator->clipGenerator)) {
-		if (activeClip->HasQueuedReplacement()) {
-			activeClip->ReplaceActiveAnimation(a_synchronizedClipGenerator->clipGenerator, a_context);
+	if (a_synchronizedClipGenerator && a_synchronizedClipGenerator->clipGenerator) {
+		if (const auto activeClip = OpenAnimationReplacer::GetSingleton().GetActiveClip(a_synchronizedClipGenerator->clipGenerator)) {
+			if (activeClip->HasQueuedReplacement()) {
+				activeClip->ReplaceActiveAnimation(a_synchronizedClipGenerator->clipGenerator, a_context);
+			}
 		}
 	}
 }
@@ -89,7 +93,7 @@ void ActiveSynchronizedAnimation::OnSynchronizedClipPostUpdate(RE::BSSynchronize
 {
 	if (_trackedClipGenerator) {
 		// If the clip from the active graph has just finished, this means that we've reached the end of the synchronized scene
-		if (IsFromActiveGraph(a_synchronizedClipGenerator)) {
+		if (a_synchronizedClipGenerator && a_synchronizedClipGenerator->clipGenerator && IsFromActiveGraph(a_synchronizedClipGenerator)) {
 			if (a_synchronizedClipGenerator->clipGenerator->atEnd) {
 				_bIsAtEnd = true;
 			}
@@ -99,13 +103,19 @@ void ActiveSynchronizedAnimation::OnSynchronizedClipPostUpdate(RE::BSSynchronize
 
 void ActiveSynchronizedAnimation::OnSynchronizedClipDeactivate(RE::BSSynchronizedClipGenerator* a_synchronizedClipGenerator, [[maybe_unused]] const RE::hkbContext& a_context)
 {
+	if (!a_synchronizedClipGenerator) {
+		return;
+	}
+
 	if (_bTransitioning) {
 		if (a_synchronizedClipGenerator->synchronizedAnimationBindingIndex == static_cast<uint16_t>(-1) && a_synchronizedClipGenerator->binding) {
 			a_synchronizedClipGenerator->binding->RemoveReference();
 			a_synchronizedClipGenerator->binding = nullptr;
 		}
 
-		a_synchronizedClipGenerator->synchronizedScene->numActivated--;
+		if (a_synchronizedClipGenerator->synchronizedScene) {
+			a_synchronizedClipGenerator->synchronizedScene->numActivated--;
+		}
 
 		a_synchronizedClipGenerator->getToMarkProgress = 0.f;
 		a_synchronizedClipGenerator->doneReorientingSupportChar = false;
@@ -121,16 +131,19 @@ void ActiveSynchronizedAnimation::OnSynchronizedClipDeactivate(RE::BSSynchronize
 		auto it = _clipData.find(a_synchronizedClipGenerator);
 		if (it != _clipData.end()) {
 			a_synchronizedClipGenerator->synchronizedAnimationBindingIndex = it->second->originalSynchronizedIndex;
-			a_synchronizedClipGenerator->clipGenerator->animationBindingIndex = it->second->originalInternalClipIndex;
+			if (a_synchronizedClipGenerator->clipGenerator) {
+				a_synchronizedClipGenerator->clipGenerator->animationBindingIndex = it->second->originalInternalClipIndex;
+			}
 
 			_clipData.erase(it);
 		}
 	}
 
 	if (_notifyOnDeactivate == a_synchronizedClipGenerator) {
-		const auto actor = Utils::GetActorFromHkbCharacter(a_context.character);
-		if (!actor->NotifyAnimationGraph("PairEnd"sv)) {
-			actor->NotifyAnimationGraph("PairedStop"sv);
+		if (const auto actor = Utils::GetActorFromHkbCharacter(a_context.character)) {
+			if (!actor->NotifyAnimationGraph("PairEnd"sv)) {
+				actor->NotifyAnimationGraph("PairedStop"sv);
+			}
 		}
 	}
 }
@@ -203,12 +216,16 @@ void ActiveSynchronizedAnimation::Initialize()
 		return;
 	}
 
-	const auto sourceRefHandle = _synchronizedAnimationInstance->refHandles[0];  // source is always first
-	const auto targetRefHandle = _synchronizedAnimationInstance->refHandles[1];
+	const auto sourceRefHandle = _synchronizedAnimationInstance->refHandles.size() > 0 ? _synchronizedAnimationInstance->refHandles[0] : RE::ObjectRefHandle{};  // source is always first
+	const auto targetRefHandle = _synchronizedAnimationInstance->refHandles.size() > 1 ? _synchronizedAnimationInstance->refHandles[1] : RE::ObjectRefHandle{};
 
 	{
 		WriteLocker locker(_clipDataLock);
 		for (const auto& actorSyncInfo : _synchronizedAnimationInstance->actorSyncInfos) {
+			if (!actorSyncInfo.synchronizedClipGenerator || !actorSyncInfo.synchronizedClipGenerator->clipGenerator) {
+				continue;
+			}
+
 			const uint16_t originalSynchronizedIndex = actorSyncInfo.synchronizedClipGenerator->synchronizedAnimationBindingIndex;
 			const uint16_t originalInternalClipIndex = actorSyncInfo.synchronizedClipGenerator->clipGenerator->animationBindingIndex;
 

@@ -320,24 +320,31 @@ ActiveSynchronizedAnimation* OpenAnimationReplacer::GetActiveSynchronizedAnimati
 	return nullptr;
 }
 
-ActiveSynchronizedAnimation* OpenAnimationReplacer::AddOrGetActiveSynchronizedAnimation(RE::BGSSynchronizedAnimationInstance* a_synchronizedAnimationInstance)
+std::shared_ptr<ActiveSynchronizedAnimation> OpenAnimationReplacer::AddOrGetActiveSynchronizedAnimation(RE::BGSSynchronizedAnimationInstance* a_synchronizedAnimationInstance)
 {
 	WriteLocker locker(_activeSynchronizedAnimationsLock);
 
-	auto [newClipIt, result] = _activeSynchronizedAnimations.try_emplace(a_synchronizedAnimationInstance, nullptr);
-	if (result) {
-		newClipIt->second = std::make_unique<ActiveSynchronizedAnimation>(a_synchronizedAnimationInstance);
+	// BGSSynchronizedAnimationInstance is stored by value in a BSTArray. When that array grows, the
+	// instances are moved with memcpy and their old addresses can be reused by a completely different
+	// instance. Never reuse an existing entry for a newly initialized instance - it may still contain
+	// clip generator pointers belonging to a previous synchronized animation. Keep the old entry alive
+	// until any other thread that is still using it has released its reference.
+	if (_activeSynchronizedAnimations.erase(a_synchronizedAnimationInstance) > 0) {
+		logger::info("Discarding stale synchronized animation data for reused instance {:X}", reinterpret_cast<std::uintptr_t>(a_synchronizedAnimationInstance));
 	}
 
-	return newClipIt->second.get();
+	auto newClipIt = _activeSynchronizedAnimations.emplace(a_synchronizedAnimationInstance, nullptr).first;
+	newClipIt->second = std::make_shared<ActiveSynchronizedAnimation>(a_synchronizedAnimationInstance);
+
+	return newClipIt->second;
 }
 
-ActiveSynchronizedAnimation* OpenAnimationReplacer::GetActiveSynchronizedAnimation(RE::BGSSynchronizedAnimationInstance* a_synchronizedAnimationInstance)
+std::shared_ptr<ActiveSynchronizedAnimation> OpenAnimationReplacer::GetActiveSynchronizedAnimation(RE::BGSSynchronizedAnimationInstance* a_synchronizedAnimationInstance)
 {
 	ReadLocker locker(_activeSynchronizedAnimationsLock);
 
 	if (const auto search = _activeSynchronizedAnimations.find(a_synchronizedAnimationInstance); search != _activeSynchronizedAnimations.end()) {
-		return search->second.get();
+		return search->second;
 	}
 
 	return nullptr;
